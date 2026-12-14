@@ -382,15 +382,9 @@ new_install() {
     install_deps
     enable_bbr
 
-    # ---- Download latest Xray-core binary ----
-    local xray_version
-    xray_version="$(curl -fsSL --connect-timeout 10 --max-time 30 https://api.github.com/repos/XTLS/Xray-core/releases/latest \
-        | grep -Po '"tag_name":\s*"\K[^"]+' || true)"
-    if [[ -z "$xray_version" ]]; then
-        echo "Unable to fetch latest Xray-core version from GitHub." >&2
-        exit 1
-    fi
-    echo -e "\n>>> Latest Xray-core version: $xray_version"
+    # ---- Install pinned Xray-core version (no automatic latest-version lookup) ----
+    local xray_version="v26.7.28"
+    echo -e "\n>>> Installing pinned Xray-core version: $xray_version"
 
     local arch_pkg
     case "$(uname -m)" in
@@ -488,6 +482,7 @@ new_install() {
         "security": "reality",
         "realitySettings": {
           "show": false,
+          "minClientVer": "1.0.0",
           "target": "$sni:443",
           "xver": 0,
           "serverNames": [
