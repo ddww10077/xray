@@ -506,19 +506,21 @@ new_install() {
     # ---- Install system packages ----
     install_deps
 
-    # ---- Download latest Xray-core binary (skipped if already present) ----
-    if [[ -f "$XRAY_BIN" ]]; then
-        echo -e "\n>>> Using existing Xray binary: $XRAY_BIN"
+    # ---- Ensure the pinned Xray-core version is installed (no auto-update) ----
+    local xray_version="v26.7.28"
+    local installed_version=""
+    if [[ -x "$XRAY_BIN" ]]; then
+        installed_version="$("$XRAY_BIN" version 2>/dev/null | awk 'NR==1 {print $2}' || true)"
+    fi
+
+    if [[ "$installed_version" == "26.7.28" ]]; then
+        echo -e "\n>>> Existing Xray binary already matches pinned version 26.7.28; keeping it."
     else
-        local xray_version
-        # jq instead of grep -P: busybox grep (Alpine) has no PCRE support
-        xray_version="$(curl -fsSL --connect-timeout 10 --max-time 30 https://api.github.com/repos/XTLS/Xray-core/releases/latest \
-            | jq -r '.tag_name // empty' || true)"
-        if [[ -z "$xray_version" ]]; then
-            echo "Unable to fetch latest Xray-core version from GitHub." >&2
-            exit 1
+        if [[ -n "$installed_version" ]]; then
+            echo -e "\n>>> Existing Xray version $installed_version differs from pinned version $xray_version; replacing it."
+        else
+            echo -e "\n>>> Installing pinned Xray-core version: $xray_version"
         fi
-        echo -e "\n>>> Latest Xray-core version: $xray_version"
 
         local arch_pkg
         case "$(uname -m)" in
@@ -615,6 +617,7 @@ new_install() {
         "security": "reality",
         "realitySettings": {
           "show": false,
+          "minClientVer": "1.0.0",
           "target": "$sni:443",
           "xver": 0,
           "serverNames": [
