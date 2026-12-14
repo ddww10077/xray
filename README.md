@@ -5,7 +5,7 @@ One script to install and manage a VLESS + REALITY VPN server on any Linux VPS, 
 ## Quick Start
 
 ```bash
-wget https://raw.githubusercontent.com/ndatg/xray-vless-reality-installer/main/xray-install.sh && sudo bash xray-install.sh
+wget https://raw.githubusercontent.com/ddww10077/xray-vless-reality-installer/main/xray-install.sh && sudo bash xray-install.sh
 ```
 
 To manage clients later, just re-run `sudo bash xray-install.sh`.
@@ -15,7 +15,7 @@ To manage clients later, just re-run `sudo bash xray-install.sh`.
 Use `xray-install-docker.sh` inside a Docker container (Debian/Ubuntu, Fedora, Alpine, Arch images). Run it as root; bash is required:
 
 ```bash
-wget https://raw.githubusercontent.com/ndatg/xray-vless-reality-installer/main/xray-install-docker.sh && bash xray-install-docker.sh
+wget https://raw.githubusercontent.com/ddww10077/xray-vless-reality-installer/main/xray-install-docker.sh && bash xray-install-docker.sh
 ```
 
 Differences from the host script:
@@ -30,7 +30,7 @@ Differences from the host script:
 ## What It Does
 
 **First run** — interactive installation:
-- Installs Xray-core (latest version, auto-detects architecture)
+- Installs the pinned Xray-core v26.7.28 release (no automatic latest-version tracking; auto-detects architecture)
 - Detects the server's public IP — you can keep it or enter a domain instead
 - Generates REALITY keys, UUID, Short ID
 - Lets you choose the transport: **TCP + XTLS Vision** (default, supported by all clients) or **XHTTP** (see below)
