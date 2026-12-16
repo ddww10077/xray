@@ -724,6 +724,79 @@ remove_xray() {
 }
 
 # ==============================================================================
+# Display existing VLESS+REALITY client links (read-only)
+# ==============================================================================
+
+show_saved_connections() {
+    ensure_jq
+
+    if [[ ! -s "$CONFIG" ]]; then
+        echo "Xray configuration not found: $CONFIG" >&2
+        return 1
+    fi
+
+    local pbk server
+    pbk="$(cat /etc/xray/public.key 2>/dev/null || true)"
+    if [[ -z "$pbk" ]]; then
+        echo "REALITY public key not found: /etc/xray/public.key" >&2
+        echo "Cannot safely generate client links. No private key will be displayed." >&2
+        return 1
+    fi
+
+    server="$(get_server_address)"
+    local found=0 inbound_json port network path sni sid uuid flow uri spx
+    echo ""
+    echo "Existing VLESS+REALITY client links (read-only):"
+    echo "Server: $server"
+
+    while IFS= read -r inbound_json; do
+        [[ -z "$inbound_json" ]] && continue
+        port="$(jq -r '.port // empty' <<< "$inbound_json")"
+        network="$(jq -r '.streamSettings.network // "tcp"' <<< "$inbound_json")"
+        sni="$(jq -r '.streamSettings.realitySettings.serverNames[0] // empty' <<< "$inbound_json")"
+        sid="$(jq -r '.streamSettings.realitySettings.shortIds[0] // empty' <<< "$inbound_json")"
+        path="$(jq -r '.streamSettings.xhttpSettings.path // "/"' <<< "$inbound_json")"
+
+        if [[ -z "$port" || -z "$sni" || -z "$sid" ]]; then
+            echo "Skipping an inbound with incomplete port/SNI/Short ID settings." >&2
+            continue
+        fi
+
+        while IFS= read -r uuid; do
+            [[ -z "$uuid" ]] && continue
+            found=1
+            spx="%2F$(openssl rand -hex 4 2>/dev/null || generate_short_id)"
+            flow="$(jq -r --arg uid "$uuid" '.settings.clients[] | select(.id == $uid) | .flow // empty' <<< "$inbound_json")"
+
+            if [[ "$network" == "xhttp" ]]; then
+                local encoded_path
+                encoded_path="${path//\//%2F}"
+                uri="vless://${uuid}@${server}:${port}?type=xhttp&encryption=none&security=reality&pbk=${pbk}&sid=${sid}&fp=chrome&sni=${sni}&spx=${spx}&path=${encoded_path}&mode=auto#${sid}-${sni}"
+            else
+                uri="vless://${uuid}@${server}:${port}?type=tcp&encryption=none&security=reality&pbk=${pbk}&sid=${sid}&fp=chrome&sni=${sni}"
+                [[ -n "$flow" ]] && uri+="&flow=${flow}"
+                uri+="&spx=${spx}#${sid}-${sni}"
+            fi
+
+            echo ""
+            echo "Port: $port | Network: $network | UUID: $uuid"
+            echo "$uri"
+            if command -v qrencode &>/dev/null; then
+                local qr_file="/etc/xray/vless-${uuid}-${port}.png"
+                qrencode -o "$qr_file" -l H -t png -- "$uri"
+                qrencode -t ANSIUTF8 -- "$uri"
+                echo "QR code saved to: $qr_file"
+            fi
+        done < <(jq -r '.settings.clients[]?.id // empty' <<< "$inbound_json")
+    done < <(jq -c '.inbounds[]? | select(.protocol == "vless" and .streamSettings.security == "reality")' "$CONFIG")
+
+    if [[ "$found" -eq 0 ]]; then
+        echo "No complete VLESS+REALITY clients were found in $CONFIG."
+        return 1
+    fi
+}
+
+# ==============================================================================
 # Management menu (shown when Xray is already installed)
 # ==============================================================================
 
@@ -764,18 +837,20 @@ manage_menu() {
     echo "Select an option:"
     echo "   1) Add a new client"
     echo "   2) Remove an existing client"
-    echo "   3) Start / restart Xray"
-    echo "   4) Remove Xray"
-    echo "   5) Exit"
+    echo "   3) Show existing VLESS client links / QR codes"
+    echo "   4) Start / restart Xray"
+    echo "   5) Remove Xray"
+    echo "   6) Exit"
 
     local option
-    read -rp "Option [1-5]: " option
+    read -rp "Option [1-6]: " option
     case "$option" in
         1) add_client ;;
         2) remove_client ;;
-        3) validate_config || exit 1; restart_xray; echo ">>> Xray restarted." ;;
-        4) remove_xray ;;
-        5) exit 0 ;;
+        3) show_saved_connections ;;
+        4) validate_config || exit 1; restart_xray; echo ">>> Xray restarted." ;;
+        5) remove_xray ;;
+        6) exit 0 ;;
         *) echo "Invalid option." >&2; exit 1 ;;
     esac
 }
