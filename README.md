@@ -5,7 +5,7 @@ One script to install and manage a VLESS + REALITY VPN server on any Linux VPS, 
 ## Quick Start
 
 ```bash
-wget https://raw.githubusercontent.com/ddww10077/xray-vless-reality-installer/main/xray-install.sh && sudo bash xray-install.sh
+wget https://raw.githubusercontent.com/ddww10077/xray/main/xray-install.sh && sudo bash xray-install.sh
 ```
 
 To manage clients later, just re-run `sudo bash xray-install.sh`.
@@ -15,7 +15,7 @@ To manage clients later, just re-run `sudo bash xray-install.sh`.
 Use `xray-install-docker.sh` inside a Docker container (Debian/Ubuntu, Fedora, Alpine, Arch images). Run it as root; bash is required:
 
 ```bash
-wget https://raw.githubusercontent.com/ddww10077/xray-vless-reality-installer/main/xray-install-docker.sh && bash xray-install-docker.sh
+wget https://raw.githubusercontent.com/ddww10077/xray/main/xray-install-docker.sh && bash xray-install-docker.sh
 ```
 
 Differences from the host script:
@@ -34,7 +34,7 @@ Differences from the host script:
 - Detects the server's public IP — you can keep it or enter a domain instead
 - Generates REALITY keys, UUID, Short ID
 - Lets you choose the transport: **TCP + XTLS Vision** (default, supported by all clients) or **XHTTP** (see below)
-- Checks the SNI site against REALITY target requirements (TLS 1.3, HTTP/2, no redirect to another domain) and warns before continuing
+- Checks the original SNI endpoint for TLS 1.3 and HTTP/2; cross-domain HTTP redirects are informational and do not automatically reject the SNI. If checks raise warnings, you can explicitly confirm that installation should continue with your original SNI
 - Lets you choose DNS (Google, Cloudflare, Quad9, AdGuard, OpenDNS)
 - Configures systemd service on port 443 with autostart at boot
 - Validates the config and checks that Xray actually started (shows logs if not)
@@ -49,7 +49,7 @@ Xray VLESS+REALITY is already installed.
 
    Service  : active (since Thu 2026-09-25 21:00:00 MSK)
    Autostart: enabled
-   Version  : 26.3.27
+   Version  : 26.7.28
    Address  : 203.0.113.10
    SNI      : www.cloudflare.com
    Transport: TCP + XTLS Vision
@@ -85,7 +85,7 @@ REALITY is a next-gen security layer by the Xray team. It makes your VPN traffic
 
 ### Choosing the SNI site
 
-The SNI site should be a foreign site that supports TLS 1.3 and HTTP/2 (required for XHTTP) and does not redirect to another domain — the script checks this during installation. Prefer a site hosted in the same network as your VPS over popular domains (Google, Microsoft, Apple): a VPS IP claiming to be one of them is easy to spot. Some sites pass the check but still fail with REALITY (e.g. `www.microsoft.com` with its very large certificate chain), so test a connection after installing.
+The SNI site should be a suitable HTTPS endpoint that supports TLS 1.3; HTTP/2 is also checked. The installer tests the exact SNI you entered and does not follow HTTP redirects. A redirect to another domain is displayed as information, not treated as an automatic failure. If TLS or HTTP/2 checks produce warnings, you can choose to continue with your original SNI; the installer will not silently replace it with the redirect destination. Prefer a site hosted in the same network as your VPS over highly recognizable domains (Google, Microsoft, Apple): a VPS IP claiming to be one of them can be easier to identify. A successful pre-check still does not guarantee REALITY compatibility, so test a client connection after installing.
 
 ## Transport: TCP + Vision or XHTTP
 
