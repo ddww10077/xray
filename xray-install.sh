@@ -806,6 +806,19 @@ show_status() {
     state="$(systemctl is-active xray 2>/dev/null || true)"
     autostart="$(systemctl is-enabled xray 2>/dev/null || true)"
     [[ "$state" == "active" ]] && since="$(systemctl show xray -p ActiveEnterTimestamp --value 2>/dev/null || true)"
+    case "$state" in
+        active) state="运行中" ;;
+        inactive) state="已停止" ;;
+        failed) state="启动失败" ;;
+        activating) state="启动中" ;;
+        *) state="未知（$state）" ;;
+    esac
+    case "$autostart" in
+        enabled) autostart="已启用" ;;
+        disabled) autostart="未启用" ;;
+        masked) autostart="已屏蔽" ;;
+        *) autostart="未知（$autostart）" ;;
+    esac
     version="$(/usr/local/bin/xray version 2>/dev/null | awk 'NR==1{print $2}' || true)"
     server="$(head -n1 "$SERVER_ADDR_FILE" 2>/dev/null || true)"
 
