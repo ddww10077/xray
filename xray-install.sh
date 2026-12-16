@@ -36,9 +36,9 @@ is_xray_installed() {
 ensure_xray_autostart() {
     systemctl is-enabled --quiet xray 2>/dev/null && return 0
     if systemctl enable xray &>/dev/null; then
-        echo ">>> Xray autostart at boot was disabled — enabled it."
+        echo ">>> 检测到 Xray 开机自启已关闭，现已重新启用。"
     else
-        echo "Warning: could not enable Xray autostart (is the service masked?)." >&2
+        echo "警告：无法启用 Xray 开机自启，请检查服务是否被屏蔽。" >&2
     fi
 }
 
@@ -64,9 +64,9 @@ get_server_address() {
     if [[ -z "$server" ]]; then
         server="$(detect_public_ip)"
         if [[ -z "$server" ]]; then
-            echo "Unable to auto-detect public IP." >&2
-            read -rp "Enter the server's public IP or domain: " server
-            [[ -z "$server" ]] && { echo "Server address is required." >&2; exit 1; }
+            echo "无法自动检测 VPS 公网 IP。" >&2
+            read -rp "请输入 VPS 公网 IP 或域名：" server
+            [[ -z "$server" ]] && { echo "服务器地址不能为空。" >&2; exit 1; }
         fi
         echo "$server" > "$SERVER_ADDR_FILE"
     fi
@@ -117,7 +117,7 @@ set_config_permissions() {
 validate_config() {
     local path="${1:-$CONFIG}" output
     if ! output=$(/usr/local/bin/xray run -test -format json -config "$path" 2>&1); then
-        echo "Xray config validation failed ($path):" >&2
+        echo "Xray 配置文件校验失败（$path）：" >&2
         echo "$output" >&2
         return 1
     fi
@@ -128,7 +128,7 @@ restart_xray() {
     systemctl restart xray
     sleep 2
     if ! systemctl is-active --quiet xray; then
-        echo "Xray service failed to start. Recent logs:" >&2
+        echo "Xray 服务启动失败，最近的运行日志：" >&2
         journalctl -u xray -n 20 --no-pager >&2 || true
         exit 1
     fi
@@ -161,7 +161,7 @@ add_private_block() {
     mv "$tmp" "$CONFIG"
     set_config_permissions
     restart_xray
-    echo ">>> Access to private/local addresses is now blocked."
+    echo ">>> 已阻止客户端访问服务器本机及内网地址。"
 }
 
 # Offer the private-address block if the config does not have it yet
@@ -171,10 +171,10 @@ offer_private_block() {
     validate_config &>/dev/null || return 0
     has_private_block && return 0
     echo ""
-    echo "Your config lets clients reach the server's local and private addresses"
-    echo "(localhost services, internal networks, cloud metadata)."
+    echo "当前配置允许客户端访问服务器本机及内网地址"
+    echo "（包括本机服务、内网和云平台元数据地址）。"
     local answer
-    read -rp "Block them now? [Y/n]: " answer
+    read -rp "是否立即阻止访问？[Y/n]：" answer
     [[ "$answer" =~ ^[Nn]$ ]] || add_private_block
 }
 
@@ -182,7 +182,7 @@ offer_private_block() {
 ensure_xray_user() {
     if ! id -u xray &>/dev/null; then
         useradd --system --no-create-home --shell /usr/sbin/nologin xray
-        echo ">>> Created system user 'xray'."
+        echo ">>> 已创建系统用户 xray。"
     fi
 }
 
@@ -199,13 +199,13 @@ ensure_jq() {
     elif command -v pacman &>/dev/null; then
         pacman -Sy --noconfirm jq
     else
-        echo "Please install 'jq' manually." >&2; exit 1
+        echo "请手动安装 jq。" >&2; exit 1
     fi
 }
 
 # Install all required packages for a fresh installation
 install_deps() {
-    echo -e "\n>>> Installing dependencies..."
+    echo -e "\n>>> 正在安装系统依赖..."
     if command -v apt &>/dev/null; then
         apt-get update -y
         DEBIAN_FRONTEND=noninteractive apt-get install -y \
@@ -218,7 +218,7 @@ install_deps() {
     elif command -v pacman &>/dev/null; then
         pacman -Sy --noconfirm curl unzip tar qrencode jq
     else
-        echo "Unsupported package manager. Install dependencies manually." >&2
+        echo "不支持当前系统的软件包管理器，请手动安装依赖。" >&2
         exit 1
     fi
 }
@@ -226,9 +226,9 @@ install_deps() {
 # Enable TCP BBR congestion control for better throughput
 enable_bbr() {
     if sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null | grep -q '^bbr$'; then
-        echo ">>> BBR congestion control already enabled."
+        echo ">>> BBR 拥塞控制已启用。"
     else
-        echo -e "\n>>> Enabling TCP BBR congestion control..."
+        echo -e "\n>>> 正在启用 TCP BBR 拥塞控制..."
         # Use a drop-in: /etc/sysctl.conf is no longer read at boot on newer distros (e.g. Debian 13)
         local bbr_conf="/etc/sysctl.d/99-xray-bbr.conf"
         mkdir -p /etc/sysctl.d
@@ -244,7 +244,7 @@ enable_bbr() {
 check_sni_target() {
     local sni="$1" result http_ver code redirect redirect_host answer
     local problems=()
-    echo -e "\n>>> Checking SNI target https://$sni (TLS 1.3, HTTP/2)..."
+    echo -e "\n>>> 正在检测 SNI 目标 https://$sni（TLS 1.3、HTTP/2）..."
 
     # Do not use -L here. We need to test the TLS endpoint for the exact SNI
     # entered by the user, not the destination of its HTTP redirect.
@@ -253,36 +253,36 @@ check_sni_target() {
     read -r http_ver code redirect <<< "$result"
 
     if [[ -z "$code" || "$code" == "000" ]]; then
-        problems+=("unable to establish a TLS 1.3 connection (site unreachable, DNS/network error, or TLS 1.3 unsupported)")
+        problems+=("无法建立 TLS 1.3 连接（网站不可访问、DNS/网络错误或不支持 TLS 1.3）")
     else
-        [[ "$http_ver" == "2" ]] || problems+=("no HTTP/2 support (got HTTP/$http_ver)")
+        [[ "$http_ver" == "2" ]] || problems+=("不支持 HTTP/2（检测结果：HTTP/$http_ver）")
 
         if [[ -n "${redirect:-}" ]]; then
             redirect_host="${redirect#*://}"
             redirect_host="${redirect_host%%/*}"
             redirect_host="${redirect_host%%:*}"
             if [[ -n "$redirect_host" && "$redirect_host" != "$sni" ]]; then
-                echo "Info: $sni redirects visitors to $redirect_host."
-                echo "      This cross-domain redirect is not treated as a failure."
-                echo "      REALITY will continue using the entered SNI: $sni"
+                echo "提示：$sni 会将访问者跳转到 $redirect_host。"
+                echo "      跨域跳转不会被直接判定为检测失败。"
+                echo "      REALITY 仍将使用你输入的 SNI：$sni"
             else
-                echo "Info: The website returns an HTTP redirect; this is not treated as a failure."
+                echo "提示：网站返回了 HTTP 跳转，这不会被判定为检测失败。"
             fi
         fi
     fi
 
     if (( ${#problems[@]} == 0 )); then
-        echo ">>> SNI target TLS checks passed."
+        echo ">>> SNI 目标 TLS 检测通过。"
         return 0
     fi
 
-    echo "Warning: $sni has the following check issue(s):" >&2
+    echo "警告：$sni 存在以下检测问题：" >&2
     printf '   - %s\n' "${problems[@]}" >&2
-    echo "You can keep your explicitly entered SNI if you understand and accept the check warnings."
-    read -rp "Continue with the original SNI '$sni' anyway? [y/N]: " answer
-    [[ "$answer" =~ ^[Yy]$ ]] || { echo "Aborted. Choose another SNI domain." >&2; exit 1; }
+    echo "如果你了解并接受这些检测警告，可以继续使用自己输入的 SNI。"
+    read -rp "仍然继续使用原始 SNI '$sni' 吗？[y/N]：" answer
+    [[ "$answer" =~ ^[Yy]$ ]] || { echo "已取消操作，请更换 SNI 域名。" >&2; exit 1; }
 
-    echo "Confirmed: keeping your original SNI '$sni'. The script will not replace it with a redirect hostname."
+    echo "已确认：继续使用原始 SNI '$sni'。脚本不会将其替换为跳转后的域名。"
 }
 
 # Build a VLESS+REALITY URI and display it along with a QR code
@@ -300,16 +300,16 @@ show_connection_info() {
     fi
 
     echo ""
-    echo "Generated VLESS+REALITY URI (copy or scan):"
+    echo "已生成 VLESS + REALITY 节点链接（可复制或扫码导入）："
     echo "$uri"
 
     if command -v qrencode &>/dev/null; then
         local png="/etc/xray/vless-${uuid}.png"
         qrencode -o "$png" -l H -t png -- "$uri"
         qrencode -t ANSIUTF8 -- "$uri"
-        echo -e "\nQR code saved to: $png"
+        echo -e "\n二维码已保存至：$png"
     else
-        echo -e "\nqrencode not available — QR code generation skipped."
+        echo -e "\n未安装 qrencode，已跳过二维码生成。"
     fi
 }
 
@@ -319,7 +319,7 @@ show_connection_info() {
 
 new_install() {
     echo ""
-    echo "Welcome to the Xray VLESS+REALITY installer!"
+    echo "欢迎使用 Xray VLESS + REALITY 安装脚本！"
     echo ""
 
     # ---- Public IP ----
@@ -327,41 +327,41 @@ new_install() {
     local detected input
     detected="$(detect_public_ip)"
     if [[ -n "$detected" ]]; then
-        echo "Detected public IP: $detected"
-        read -rp "Server address for clients (IP or domain) [$detected]: " input
+        echo "检测到 VPS 公网 IP：$detected"
+        read -rp "客户端连接地址（IP 或域名）[$detected]：" input
         server="${input:-$detected}"
     else
-        echo "Unable to auto-detect public IP." >&2
-        read -rp "Enter the server's public IP or domain: " server
+        echo "无法自动检测 VPS 公网 IP。" >&2
+        read -rp "请输入 VPS 公网 IP 或域名：" server
     fi
-    [[ -z "$server" ]] && { echo "Server address is required." >&2; exit 1; }
+    [[ -z "$server" ]] && { echo "服务器地址不能为空。" >&2; exit 1; }
 
     # ---- SNI domain (required) ----
     local sni
     echo ""
-    read -rp "Enter the SNI domain (e.g. www.cloudflare.com): " sni
+    read -rp "请输入 SNI 域名（例如：www.cloudflare.com）：" sni
     while [[ -z "$sni" ]]; do
-        read -rp "SNI domain cannot be empty. Try again: " sni
+        read -rp "SNI 域名不能为空，请重新输入：" sni
     done
 
     # ---- DNS selection ----
     echo ""
-    echo "Select a DNS server for Xray:"
-    echo "   1) Current system resolvers"
-    echo "   2) Google        (8.8.8.8, 8.8.4.4)"
-    echo "   3) Cloudflare    (1.1.1.1, 1.0.0.1)"
+    echo "请选择 Xray 使用的 DNS 服务器："
+    echo "   1) 使用系统当前 DNS"
+    echo "   2) Google DNS    (8.8.8.8, 8.8.4.4)"
+    echo "   3) Cloudflare DNS (1.1.1.1, 1.0.0.1)"
     echo "   4) OpenDNS       (208.67.222.222, 208.67.220.220)"
-    echo "   5) Quad9         (9.9.9.9, 149.112.112.112)"
+    echo "   5) Quad9 DNS     (9.9.9.9, 149.112.112.112)"
     echo "   6) AdGuard DNS   (94.140.14.14, 94.140.15.15)"
     local dns_choice dns1 dns2
-    read -rp "DNS [1-6, default 2]: " dns_choice
+    read -rp "DNS 选择 [1-6，默认 2]：" dns_choice
     case "${dns_choice:-2}" in
         1)
             dns1="$(grep -m1 '^nameserver' /etc/resolv.conf 2>/dev/null | awk '{print $2}' || true)"
             dns2="$(grep '^nameserver' /etc/resolv.conf 2>/dev/null | awk 'NR==2{print $2}' || true)"
             if [[ -z "$dns1" ]]; then
                 dns1="8.8.8.8"; dns2="8.8.4.4"
-                echo "No system resolvers found. Falling back to Google DNS."
+                echo "未检测到系统 DNS，自动改用 Google DNS。"
             fi
             ;;
         3)  dns1="1.1.1.1";         dns2="1.0.0.1" ;;
@@ -374,11 +374,11 @@ new_install() {
     # ---- Transport ----
     local transport_choice network xhttp_path=""
     echo ""
-    echo "Select a transport:"
-    echo "   1) TCP + XTLS Vision  (default; supported by all client apps)"
-    echo "   2) XHTTP              (newer, splits traffic into HTTP requests and is harder"
-    echo "                          to fingerprint; check that your client app supports it)"
-    read -rp "Transport [1-2, default 1]: " transport_choice
+    echo "请选择传输方式："
+    echo "   1) TCP + XTLS Vision（默认；主流客户端均支持）"
+    echo "   2) XHTTP（较新的传输方式，将流量拆分为 HTTP 请求，特征更难识别；"
+    echo "      请确认你的客户端支持该传输方式）"
+    read -rp "传输方式 [1-2，默认 1]：" transport_choice
     if [[ "${transport_choice:-1}" == "2" ]]; then
         network="xhttp"
         xhttp_path="/$(openssl rand -hex 4 2>/dev/null || generate_short_id)"
@@ -388,14 +388,14 @@ new_install() {
 
     # ---- Confirmation summary ----
     echo ""
-    echo "Xray VLESS+REALITY will be installed with these settings:"
+    echo "即将使用以下参数安装 Xray VLESS + REALITY："
     echo ""
-    echo "   Server IP  : $server"
-    echo "   SNI domain : $sni"
-    echo "   DNS servers: $dns1${dns2:+, $dns2}"
-    echo "   Transport  : $network"
+    echo "   服务器地址：$server"
+    echo "   SNI 域名：$sni"
+    echo "   DNS 服务器：$dns1${dns2:+, $dns2}"
+    echo "   传输方式：$network"
     echo ""
-    read -rp "Press Enter to continue or Ctrl+C to abort..."
+    read -rp "按回车键继续，按 Ctrl+C 取消..."
 
     # ---- Install system packages ----
     install_deps
@@ -403,14 +403,14 @@ new_install() {
 
     # ---- Install pinned Xray-core version (no automatic latest-version lookup) ----
     local xray_version="v26.7.28"
-    echo -e "\n>>> Installing pinned Xray-core version: $xray_version"
+    echo -e "\n>>> 正在安装指定版本的 Xray-core：$xray_version"
 
     local arch_pkg
     case "$(uname -m)" in
         x86_64|amd64)   arch_pkg="xray-linux-64" ;;
         aarch64|arm64)  arch_pkg="xray-linux-arm64-v8a" ;;
         armv7l|armv6l)  arch_pkg="xray-linux-arm32-v7a" ;;
-        *) echo "Unsupported CPU architecture: $(uname -m)" >&2; exit 1 ;;
+        *) echo "不支持当前 CPU 架构：$(uname -m)" >&2; exit 1 ;;
     esac
 
     local tmp_dir
@@ -421,7 +421,7 @@ new_install() {
 
     local zip_name="${arch_pkg}.zip"
     local download_url="https://github.com/XTLS/Xray-core/releases/download/${xray_version}/${zip_name}"
-    echo ">>> Downloading Xray-core ${xray_version} (${arch_pkg})..."
+    echo ">>> 正在下载 Xray-core ${xray_version}（${arch_pkg}）..."
     curl -fL --connect-timeout 10 --max-time 300 "$download_url" -o "$tmp_dir/$zip_name"
 
     install -d /usr/local/bin /etc/xray
@@ -446,7 +446,7 @@ new_install() {
     [[ -z "$public_key" ]] && public_key=$(echo "$key_output" | awk '/Public key:/{print $3}')
 
     if [[ -z "$private_key" || -z "$public_key" ]]; then
-        echo "Failed to generate X25519 keys. Raw output:" >&2
+        echo "X25519 密钥生成失败，原始输出如下：" >&2
         echo "$key_output" >&2
         exit 1
     fi
@@ -561,19 +561,19 @@ SERVICE
 
     cat <<EOF
 
-Xray-core VLESS + REALITY installation completed!
+Xray-core VLESS + REALITY 安装完成！
 
-Configuration file : $CONFIG
-Systemd service    : xray (running)
-Fake SNI           : $sni
-Connect to host    : $server
-Public key         : $public_key (saved to /etc/xray/public.key)
-Server address     : saved to $SERVER_ADDR_FILE
-Transport          : $network${xhttp_path:+ (path $xhttp_path)}
-Short ID           : $short_id
-UUID               : $uuid
+配置文件：$CONFIG
+Systemd 服务：xray（运行中）
+伪装 SNI：$sni
+连接地址：$server
+REALITY 公钥：$public_key（已保存至 /etc/xray/public.key）
+服务器地址：已保存至 $SERVER_ADDR_FILE
+传输方式：$network${xhttp_path:+（路径 $xhttp_path）}
+Short ID：$short_id
+UUID：$uuid
 
-To manage clients or remove Xray, run this script again.
+如需管理客户端或卸载 Xray，请再次运行此脚本。
 EOF
 }
 
@@ -599,9 +599,9 @@ add_client() {
     short_id="$(generate_short_id "$existing_sids")"
 
     echo ""
-    echo "Adding new client..."
-    echo "  UUID     : $uuid"
-    echo "  Short ID : $short_id"
+    echo "正在添加新客户端..."
+    echo "  UUID：$uuid"
+    echo "  Short ID：$short_id"
 
     # Append client and Short ID atomically (write to temp, then mv)
     local tmp
@@ -628,7 +628,7 @@ add_client() {
     show_connection_info "$uuid" "$server" "$pbk" "$short_id" "$sni" "$network" "$xhttp_path"
 
     echo ""
-    echo "Client added successfully! Xray has been restarted."
+    echo "客户端添加成功！Xray 已重启。"
 }
 
 # ==============================================================================
@@ -644,13 +644,13 @@ remove_client() {
     # Refuse to remove the last remaining client
     if [[ "$num_clients" -le 1 ]]; then
         echo ""
-        echo "There is only one client configured."
-        echo "Cannot remove the last client — use option 4 to remove Xray entirely."
+        echo "当前只配置了一个客户端。"
+        echo "不能删除最后一个客户端；如需彻底卸载 Xray，请使用菜单中的“卸载 Xray”选项。"
         return
     fi
 
     echo ""
-    echo "Current clients:"
+    echo "当前客户端列表："
     echo ""
 
     # List every client with its positional Short ID
@@ -660,17 +660,17 @@ remove_client() {
         uuids+=("$uid")
         local sid
         sid=$(jq -r --argjson idx "$i" \
-            '.inbounds[0].streamSettings.realitySettings.shortIds[$idx] // "N/A"' "$CONFIG")
+            '.inbounds[0].streamSettings.realitySettings.shortIds[$idx] // "未设置"' "$CONFIG")
         echo "   $((i + 1))) $uid  (Short ID: $sid)"
         i=$((i + 1))
     done < <(jq -r '.inbounds[0].settings.clients[].id' "$CONFIG")
 
     echo ""
-    read -rp "Select the client to remove [1-$num_clients]: " choice
+    read -rp "请选择要删除的客户端 [1-$num_clients]：" choice
 
     # Validate the selection
     if ! [[ "$choice" =~ ^[0-9]+$ ]] || (( choice < 1 || choice > num_clients )); then
-        echo "Invalid selection." >&2
+        echo "选择无效。" >&2
         return
     fi
 
@@ -678,8 +678,8 @@ remove_client() {
     local target_uuid="${uuids[$idx]}"
 
     echo ""
-    read -rp "Confirm removal of client $target_uuid? [y/N]: " confirm
-    [[ ! "$confirm" =~ ^[Yy]$ ]] && { echo "Aborted."; return; }
+    read -rp "确认删除客户端 $target_uuid 吗？[y/N]：" confirm
+    [[ ! "$confirm" =~ ^[Yy]$ ]] && { echo "已取消。"; return; }
 
     # Remove both the client object and its corresponding Short ID by index
     jq --argjson idx "$idx" '
@@ -695,7 +695,7 @@ remove_client() {
     # Clean up QR code image if it exists
     rm -f "/etc/xray/vless-${target_uuid}.png"
 
-    echo "Client removed. Xray has been restarted."
+    echo "客户端已删除，Xray 已重启。"
 }
 
 # ==============================================================================
@@ -704,15 +704,15 @@ remove_client() {
 
 remove_xray() {
     echo ""
-    read -rp "Are you sure you want to completely remove Xray? [y/N]: " confirm
-    [[ ! "$confirm" =~ ^[Yy]$ ]] && { echo "Aborted."; return; }
+    read -rp "确定要彻底卸载 Xray 吗？[y/N]：" confirm
+    [[ ! "$confirm" =~ ^[Yy]$ ]] && { echo "已取消。"; return; }
 
     echo ""
-    echo ">>> Stopping and disabling Xray service..."
+    echo ">>> 正在停止并禁用 Xray 服务..."
     systemctl stop xray 2>/dev/null || true
     systemctl disable xray 2>/dev/null || true
 
-    echo ">>> Removing Xray binary, configuration and service unit..."
+    echo ">>> 正在删除 Xray 程序、配置文件和服务单元..."
     rm -f /usr/local/bin/xray
     rm -rf /etc/xray
     rm -f /etc/systemd/system/xray.service
@@ -720,7 +720,7 @@ remove_xray() {
     systemctl daemon-reload
 
     echo ""
-    echo "Xray has been completely removed."
+    echo "Xray 已彻底卸载。"
 }
 
 # ==============================================================================
@@ -731,23 +731,23 @@ show_saved_connections() {
     ensure_jq
 
     if [[ ! -s "$CONFIG" ]]; then
-        echo "Xray configuration not found: $CONFIG" >&2
+        echo "未找到 Xray 配置文件：$CONFIG" >&2
         return 1
     fi
 
     local pbk server
     pbk="$(cat /etc/xray/public.key 2>/dev/null || true)"
     if [[ -z "$pbk" ]]; then
-        echo "REALITY public key not found: /etc/xray/public.key" >&2
-        echo "Cannot safely generate client links. No private key will be displayed." >&2
+        echo "未找到 REALITY 公钥文件：/etc/xray/public.key" >&2
+        echo "无法安全生成客户端链接。脚本不会显示服务端私钥。" >&2
         return 1
     fi
 
     server="$(get_server_address)"
     local found=0 inbound_json port network path sni sid uuid flow uri spx
     echo ""
-    echo "Existing VLESS+REALITY client links (read-only):"
-    echo "Server: $server"
+    echo "已搭建的 VLESS + REALITY 节点链接（只读查看）："
+    echo "服务器地址：$server"
 
     while IFS= read -r inbound_json; do
         [[ -z "$inbound_json" ]] && continue
@@ -758,7 +758,7 @@ show_saved_connections() {
         path="$(jq -r '.streamSettings.xhttpSettings.path // "/"' <<< "$inbound_json")"
 
         if [[ -z "$port" || -z "$sni" || -z "$sid" ]]; then
-            echo "Skipping an inbound with incomplete port/SNI/Short ID settings." >&2
+            echo "检测到某个入站配置缺少端口、SNI 或 Short ID，已跳过。" >&2
             continue
         fi
 
@@ -779,19 +779,19 @@ show_saved_connections() {
             fi
 
             echo ""
-            echo "Port: $port | Network: $network | UUID: $uuid"
+            echo "端口：$port | 传输方式：$network | UUID：$uuid"
             echo "$uri"
             if command -v qrencode &>/dev/null; then
                 local qr_file="/etc/xray/vless-${uuid}-${port}.png"
                 qrencode -o "$qr_file" -l H -t png -- "$uri"
                 qrencode -t ANSIUTF8 -- "$uri"
-                echo "QR code saved to: $qr_file"
+                echo "二维码已保存至：$qr_file"
             fi
         done < <(jq -r '.settings.clients[]?.id // empty' <<< "$inbound_json")
     done < <(jq -c '.inbounds[]? | select(.protocol == "vless" and .streamSettings.security == "reality")' "$CONFIG")
 
     if [[ "$found" -eq 0 ]]; then
-        echo "No complete VLESS+REALITY clients were found in $CONFIG."
+        echo "在 $CONFIG 中未找到参数完整的 VLESS + REALITY 客户端。"
         return 1
     fi
 }
@@ -819,39 +819,39 @@ show_status() {
     fi
 
     echo ""
-    echo "   Service  : ${state:-unknown}${since:+ (since $since)}"
-    echo "   Autostart: ${autostart:-unknown}"
-    echo "   Version  : ${version:-unknown}"
-    echo "   Address  : ${server:-not saved}"
-    echo "   SNI      : $sni"
-    echo "   Transport: $transport"
-    echo "   Clients  : $clients"
-    echo "   Log      : journalctl -u xray"
+    echo "   服务状态：${state:-未知}${since:+（自 $since 起）}"
+    echo "   开机自启：${autostart:-未知}"
+    echo "   Xray 版本：${version:-未知}"
+    echo "   服务器地址：${server:-未保存}"
+    echo "   SNI 域名：$sni"
+    echo "   传输方式：$transport"
+    echo "   客户端数量：$clients"
+    echo "   日志查看命令：journalctl -u xray"
 }
 
 manage_menu() {
     echo ""
-    echo "Xray VLESS+REALITY is already installed."
+    echo "Xray VLESS + REALITY 已安装。"
     show_status
     echo ""
-    echo "Select an option:"
-    echo "   1) Add a new client"
-    echo "   2) Remove an existing client"
-    echo "   3) Show existing VLESS client links / QR codes"
-    echo "   4) Start / restart Xray"
-    echo "   5) Remove Xray"
-    echo "   6) Exit"
+    echo "请选择操作："
+    echo "   1) 添加客户端"
+    echo "   2) 删除客户端"
+    echo "   3) 查看已搭建的 VLESS 节点链接 / 二维码"
+    echo "   4) 启动 / 重启 Xray"
+    echo "   5) 卸载 Xray"
+    echo "   6) 退出"
 
     local option
-    read -rp "Option [1-6]: " option
+    read -rp "请输入选项 [1-6]：" option
     case "$option" in
         1) add_client ;;
         2) remove_client ;;
         3) show_saved_connections ;;
-        4) validate_config || exit 1; restart_xray; echo ">>> Xray restarted." ;;
+        4) validate_config || exit 1; restart_xray; echo ">>> Xray 已重启。" ;;
         5) remove_xray ;;
         6) exit 0 ;;
-        *) echo "Invalid option." >&2; exit 1 ;;
+        *) echo "无效选项。" >&2; exit 1 ;;
     esac
 }
 
@@ -861,7 +861,7 @@ manage_menu() {
 
 # This script must be executed as root
 if [[ "$EUID" -ne 0 ]]; then
-    echo "This script must be run as root. Use: sudo bash $0" >&2
+    echo "此脚本必须以 root 权限运行。请使用：sudo bash $0" >&2
     exit 1
 fi
 
