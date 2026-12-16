@@ -403,8 +403,11 @@ check_sni_target() {
 
     echo "Warning: $sni has the following check issue(s):" >&2
     printf '   - %s\n' "${problems[@]}" >&2
-    read -rp "Continue anyway? [y/N]: " answer
+    echo "You can keep your explicitly entered SNI if you understand and accept the check warnings."
+    read -rp "Continue with the original SNI '$sni' anyway? [y/N]: " answer
     [[ "$answer" =~ ^[Yy]$ ]] || { echo "Aborted. Choose another SNI domain." >&2; exit 1; }
+
+    echo "Confirmed: keeping your original SNI '$sni'. The script will not replace it with a redirect hostname."
 }
 
 # Build a VLESS+REALITY URI and display it along with a QR code
