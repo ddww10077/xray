@@ -362,30 +362,46 @@ install_deps() {
     fi
 }
 
-# Check the REALITY target against Project X's minimum requirements:
-# TLS 1.3, HTTP/2 (needed by XHTTP) and no redirect to another domain.
-# Warns and asks before continuing; network problems look the same as "no TLS 1.3".
+# Check the REALITY target's TLS 1.3 and HTTP/2 support.
+# Redirects are informational only: REALITY connects to the originally entered
+# SNI host, so a website redirecting visitors to another hostname does not by
+# itself make the original TLS endpoint unsuitable.
 check_sni_target() {
     local sni="$1" result http_ver code redirect redirect_host answer
     local problems=()
-    echo -e "\n>>> Checking SNI target https://$sni (TLS 1.3, HTTP/2, no redirect)..."
+    echo -e "\n>>> Checking SNI target https://$sni (TLS 1.3, HTTP/2)..."
+
+    # Do not use -L here. We need to test the TLS endpoint for the exact SNI
+    # entered by the user, not the destination of its HTTP redirect.
     result="$(curl -sS -o /dev/null --tlsv1.3 --http2 --connect-timeout 5 --max-time 10 \
         -w '%{http_version} %{http_code} %{redirect_url}' "https://$sni/" 2>/dev/null || true)"
     read -r http_ver code redirect <<< "$result"
+
     if [[ -z "$code" || "$code" == "000" ]]; then
-        problems+=("no TLS 1.3 connection (site unreachable or TLS 1.3 not supported)")
+        problems+=("unable to establish a TLS 1.3 connection (site unreachable, DNS/network error, or TLS 1.3 unsupported)")
     else
         [[ "$http_ver" == "2" ]] || problems+=("no HTTP/2 support (got HTTP/$http_ver)")
+
         if [[ -n "${redirect:-}" ]]; then
-            redirect_host="${redirect#*://}"; redirect_host="${redirect_host%%[/:?]*}"
-            [[ "$redirect_host" == "$sni" ]] || problems+=("redirects to another domain: $redirect_host")
+            redirect_host="${redirect#*://}"
+            redirect_host="${redirect_host%%/*}"
+            redirect_host="${redirect_host%%:*}"
+            if [[ -n "$redirect_host" && "$redirect_host" != "$sni" ]]; then
+                echo "Info: $sni redirects visitors to $redirect_host."
+                echo "      This cross-domain redirect is not treated as a failure."
+                echo "      REALITY will continue using the entered SNI: $sni"
+            else
+                echo "Info: The website returns an HTTP redirect; this is not treated as a failure."
+            fi
         fi
     fi
+
     if (( ${#problems[@]} == 0 )); then
-        echo ">>> SNI target looks good."
+        echo ">>> SNI target TLS checks passed."
         return 0
     fi
-    echo "Warning: $sni does not meet REALITY target requirements:" >&2
+
+    echo "Warning: $sni has the following check issue(s):" >&2
     printf '   - %s\n' "${problems[@]}" >&2
     read -rp "Continue anyway? [y/N]: " answer
     [[ "$answer" =~ ^[Yy]$ ]] || { echo "Aborted. Choose another SNI domain." >&2; exit 1; }
